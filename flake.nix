@@ -14,13 +14,17 @@
       imports = [
         inputs.treefmt-nix.flakeModule
         inputs.git-hooks.flakeModule
+        ./nix/fileset.nix
+        ./nix/toolchains.nix
       ];
 
       perSystem =
         {
           config,
+          fileset,
           lib,
           pkgs,
+          toolchains,
           ...
         }:
         let
@@ -38,6 +42,11 @@
             chmod -R u+w pkg
             cd pkg
           '';
+
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = fileset.swiftSources ./.;
+          };
 
           # A Nix builder does not inherit the invoking shell's environment, so
           # the XCTest opt-out has to be read at evaluation time and handed to
@@ -62,7 +71,7 @@
                 }:
                 pkgs.runCommandLocal "${name}-${configuration}"
                   {
-                    src = ./.;
+                    inherit src;
                   }
                   ''
                     set -euo pipefail
@@ -124,7 +133,7 @@
           };
 
           checks = {
-            build = pkgs.runCommandLocal "wisp-build" { src = ./.; } ''
+            build = pkgs.runCommandLocal "wisp-build" { inherit src; } ''
               set -euo pipefail
               ${swiftPackage}
               swift build --disable-sandbox --scratch-path "$PWD/.scratch" >&2
@@ -142,7 +151,7 @@
             tests =
               pkgs.runCommandLocal "wisp-tests"
                 {
-                  src = ./.;
+                  inherit src;
                   env.WISP_ALLOW_SKIPPED_TESTS = allowSkippedTests;
                 }
                 ''
@@ -206,12 +215,7 @@
           devShells = {
             default = pkgs.mkShell {
               inputsFrom = [ config.pre-commit.devShell ];
-              packages = with pkgs; [
-                clang
-                swift
-                swiftPackages.swiftpm
-                swift-format
-              ];
+              packages = toolchains.swift.packages;
 
               shellHook = ''
                 if [ -d /Applications/Xcode.app/Contents/Developer ]; then

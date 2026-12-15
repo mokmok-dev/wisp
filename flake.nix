@@ -229,6 +229,7 @@
             hooks = {
               treefmt.enable = true;
             };
+            package = pkgs.prek;
           };
 
           treefmt = {
